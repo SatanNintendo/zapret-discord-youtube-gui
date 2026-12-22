@@ -48,7 +48,7 @@ const wchar_t* const TBL_RU[ZG_STR_COUNT] = {
     L"укажите папку zapret — нажмите «Выбрать папку zapret» ниже",
     L"работает как служба — стратегия: %s",
     L"запущен из Zapret GUI — стратегия: %s",
-    L"winws.exe запущен вручную (вне Zapret GUI)",
+    L"winws2.exe запущен вручную (вне Zapret GUI)",
     L"служба zapret установлена, но не запущена",
     L"нажмите кнопку ниже, чтобы включить обход",
 
@@ -72,6 +72,7 @@ const wchar_t* const TBL_RU[ZG_STR_COUNT] = {
     L"Фильтр IPSet",
     L"Язык интерфейса",
     L"Тема оформления",
+    L"YouTube WS",
 
     /* theme names */
     L"Тёмная",
@@ -128,11 +129,11 @@ const wchar_t* const TBL_RU[ZG_STR_COUNT] = {
     L"Папка zapret не найдена. Проверены: %s",
     L"Останавливаю обход…",
     L"Служба zapret остановлена, обход выключен",
-    L"Обход выключен (winws.exe остановлен)",
+    L"Обход выключен (winws2.exe остановлен)",
     L"Не выбрана стратегия обхода",
     L"Запускаю стратегию: %s",
-    L"Обход запущен (winws.exe работает)",
-    L"winws.exe не запустился — проверьте стратегию",
+    L"Обход запущен (winws2.exe работает)",
+    L"winws2.exe не запустился — проверьте стратегию",
     L"Открываю диагностику (консоль)…",
     L"Запускаю тесты стратегий (PowerShell)…",
     L"Не выбрана стратегия для службы",
@@ -161,9 +162,9 @@ const wchar_t* const TBL_RU[ZG_STR_COUNT] = {
     /* core errors */
     L"bin\\winws.exe не найден — укажите папку zapret (кнопка под статусом)",
     L"Служба zapret уже запущена. Выключите её (тумблер «Автозапуск» или кнопка остановки), затем запускайте обход вручную",
-    L"winws.exe уже запущен — сначала остановите текущий обход",
+    L"winws2.exe уже запущен — сначала остановите текущий обход",
     L"Не удалось разобрать файл стратегии %s",
-    L"Не удалось запустить winws.exe (код %lu)",
+    L"Не удалось запустить winws2.exe (код %lu)",
     L"bin\\winws.exe не найден (папка: %s)",
     L"Нет доступа к диспетчеру служб (код %lu)",
     L"Служба zapret уже существует — сначала удалите её",
@@ -199,6 +200,8 @@ const wchar_t* const TBL_RU[ZG_STR_COUNT] = {
     L"Ошибка в поле «%s» — пример: 80,443,5000-6000",
     L"Порты игрового фильтра: TCP %s, UDP %s",
     L"Не удалось сохранить порты игрового фильтра",
+    L"Режим YouTube WS: %s",
+    L"Не удалось изменить режим YouTube WS",
 };
 
 /* ------------------------------------------------------------------ */
@@ -227,7 +230,7 @@ const wchar_t* const TBL_EN[ZG_STR_COUNT] = {
     L"select the zapret folder — press \"Select zapret folder\" below",
     L"running as a service — strategy: %s",
     L"launched from Zapret GUI — strategy: %s",
-    L"winws.exe is running manually (outside Zapret GUI)",
+    L"winws2.exe is running manually (outside Zapret GUI)",
     L"the zapret service is installed but not running",
     L"press the button below to enable the bypass",
 
@@ -251,6 +254,7 @@ const wchar_t* const TBL_EN[ZG_STR_COUNT] = {
     L"IPSet filter",
     L"Language",
     L"Theme",
+    L"YouTube WS",
 
     /* theme names */
     L"Dark",
@@ -307,11 +311,11 @@ const wchar_t* const TBL_EN[ZG_STR_COUNT] = {
     L"Zapret folder not found. Checked: %s",
     L"Stopping the bypass…",
     L"The zapret service was stopped, bypass disabled",
-    L"Bypass disabled (winws.exe stopped)",
+    L"Bypass disabled (winws2.exe stopped)",
     L"No bypass strategy selected",
     L"Launching strategy: %s",
-    L"Bypass started (winws.exe is running)",
-    L"winws.exe did not start — check the strategy",
+    L"Bypass started (winws2.exe is running)",
+    L"winws2.exe did not start — check the strategy",
     L"Opening diagnostics (console)…",
     L"Running strategy tests (PowerShell)…",
     L"No strategy selected for the service",
@@ -340,9 +344,9 @@ const wchar_t* const TBL_EN[ZG_STR_COUNT] = {
     /* core errors */
     L"bin\\winws.exe not found — select the zapret folder (button under the status)",
     L"The zapret service is already running. Turn it off (the \"Autostart\" toggle or the stop button) before launching the bypass manually",
-    L"winws.exe is already running — stop the current bypass first",
+    L"winws2.exe is already running — stop the current bypass first",
     L"Failed to parse strategy file %s",
-    L"Failed to start winws.exe (code %lu)",
+    L"Failed to start winws2.exe (code %lu)",
     L"bin\\winws.exe not found (folder: %s)",
     L"No access to the service manager (code %lu)",
     L"The zapret service already exists — remove it first",
@@ -378,6 +382,8 @@ const wchar_t* const TBL_EN[ZG_STR_COUNT] = {
     L"Invalid \"%s\" — example: 80,443,5000-6000",
     L"Game filter ports: TCP %s, UDP %s",
     L"Failed to save the game filter ports",
+    L"YouTube WS mode: %s",
+    L"Failed to change the YouTube WS mode",
 };
 
 /* compile-time integrity checks */

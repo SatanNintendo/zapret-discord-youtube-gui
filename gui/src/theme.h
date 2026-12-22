@@ -143,17 +143,17 @@ void zg_theme_apply(int id);
 #define DU_HERO_BOTTOM  228
 
 /* status cards */
-#define DU_CARDS_Y      240
-#define DU_CARD_H       52
+#define DU_CARDS_Y      236
+#define DU_CARD_H       48
 #define DU_CARD_GAP     12
 #define DU_CARD_W       ((DU_CONTENT_W - 2*DU_CARD_GAP)/3)
 
 /* settings: 4 rows — strategy, game+ipset, svc+upd, lang+theme */
-#define DU_SET_HDR_Y    300
-#define DU_SET_Y        318
-#define DU_SET_ROWS     4
-#define DU_SET_H        (6 + DU_SET_ROWS*42 + 2)   /* 176              */
-#define DU_ROW_H        42
+#define DU_SET_HDR_Y    292
+#define DU_SET_Y        310
+#define DU_SET_ROWS     5
+#define DU_SET_H        (6 + DU_SET_ROWS*40 + 2)   /* 208              */
+#define DU_ROW_H        40
 #define DU_ROW0_Y       (DU_SET_Y + 6)
 #define DU_CTRL_H       32
 #define DU_COMBO_W      250     /* strategy (full row)                  */
@@ -164,14 +164,15 @@ void zg_theme_apply(int id);
 #define DU_COMBO_W2B    150     /* ipset (right half)                  */
 #define DU_COMBO_W3     120     /* language (left half)                */
 #define DU_COMBO_W3B    130     /* theme (right half)                  */
+#define DU_COMBO_W4     150     /* youtube ws (full row, right aligned) */
 
 /* log */
-#define DU_LOG_HDR_Y    (DU_SET_Y + DU_SET_H + 10)   /* 504             */
-#define DU_LOG_Y        (DU_LOG_HDR_Y + 20)          /* 524             */
-#define DU_LOG_H        100
+#define DU_LOG_HDR_Y    (DU_SET_Y + DU_SET_H + 10)   /* 528             */
+#define DU_LOG_Y        (DU_LOG_HDR_Y + 20)          /* 548             */
+#define DU_LOG_H        80
 
 /* footer */
-#define DU_FOOT_Y       (DU_LOG_Y + DU_LOG_H + 8)    /* 632: fringe fits 672 */
+#define DU_FOOT_Y       (DU_LOG_Y + DU_LOG_H + 8)    /* 636: fringe fits 672 */
 #define DU_FOOT_H       36
 #define DU_FOOT_GAP     10
 

@@ -115,7 +115,7 @@ BOOL zg_dir_has_winws(const wchar_t* dir)
 {
     if (!dir || !dir[0]) return FALSE;
     wchar_t p[MAX_PATH];
-    _snwprintf(p, MAX_PATH, L"%s\\bin\\winws.exe", dir);
+    _snwprintf(p, MAX_PATH, L"%s\\bin\\winws2.exe", dir);
     p[MAX_PATH - 1] = 0;
     DWORD attr = GetFileAttributesW(p);
     return (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY));
@@ -136,9 +136,10 @@ BOOL zg_set_base_dir(const wchar_t* dir)
 
     _snwprintf(g_paths.bin_dir,   MAX_PATH, L"%s\\bin\\",   g_paths.exe_dir);
     _snwprintf(g_paths.lists_dir, MAX_PATH, L"%s\\lists\\", g_paths.exe_dir);
+    _snwprintf(g_paths.lua_dir,  MAX_PATH, L"%s\\lua\\",  g_paths.exe_dir);
     _snwprintf(g_paths.utils_dir, MAX_PATH, L"%s\\utils\\", g_paths.exe_dir);
-    _snwprintf(g_paths.winws_path, MAX_PATH, L"%s\\bin\\winws.exe", g_paths.exe_dir);
-    g_paths.bin_dir[MAX_PATH-1] = g_paths.lists_dir[MAX_PATH-1] = 0;
+    _snwprintf(g_paths.winws_path, MAX_PATH, L"%s\\bin\\winws2.exe", g_paths.exe_dir);
+    g_paths.bin_dir[MAX_PATH-1] = g_paths.lists_dir[MAX_PATH-1] = g_paths.lua_dir[MAX_PATH-1] = 0;
     g_paths.utils_dir[MAX_PATH-1] = g_paths.winws_path[MAX_PATH-1] = 0;
 
     g_paths.files_ok = zg_dir_has_winws(g_paths.exe_dir);
@@ -404,6 +405,154 @@ void zg_free_strategies(wchar_t** list, int count)
 }
 
 /* ================================================================== */
+/* youtube ws — mirrors service.bat :youtube_ws_status                  */
+/* ================================================================== */
+
+static void utils_path(wchar_t* out, size_t cap, const wchar_t* name);
+
+/*
+ * utils/youtube_ws.enabled: "mode=<disabled|ws-fake|ws-disorder|ws-disorder2>".
+ * Default (file missing) is ws-disorder, exactly like service.bat.
+ * The expanded option/profile strings are substituted into the strategy
+ * command line via %YoutubeWSOptions% / %YoutubeWSProfile%.
+ */
+static void zg_youtube_ws_expand(wchar_t* opts, size_t opts_cap,
+                               wchar_t* prof, size_t prof_cap)
+{
+    opts[0] = 0; prof[0] = 0;
+    int mode = zg_youtube_ws_get();
+    if (mode == ZG_YTWS_DISABLED) return;
+
+    wchar_t lua_retry[MAX_PATH];
+    _snwprintf(lua_retry, MAX_PATH, L"%swssize-retry.lua", g_paths.lua_dir);
+    lua_retry[MAX_PATH - 1] = 0;
+
+    _snwprintf(opts, opts_cap,
+              L"--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@\"%s\"",
+              lua_retry);
+    if (mode == ZG_YTWS_FAKE)
+        wcsncat(opts, L" --blob=gz:0x00000000", opts_cap - wcslen(opts) - 1);
+
+    const wchar_t* actions =
+        (mode == ZG_YTWS_FAKE)
+            ? L"--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 "
+              L"--lua-desync=multidisorder:pos=1,midsld:ip_id=zero"
+        : (mode == ZG_YTWS_DISORDER)
+            ? L"--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
+            : L"--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero";
+
+    _snwprintf(prof, prof_cap,
+              L"--name=GooglevideoWS --filter-tcp=443 "
+              L"--hostlist-domains=googlevideo.com --payload=all "
+              L"--lua-desync=wssize_first_retry "
+              L"--lua-desync=wssize_fixer:wsize=1:scale=1 "
+              L"--payload=tls_client_hello %ls --new", actions);
+    prof[prof_cap - 1] = 0;
+}
+
+int zg_youtube_ws_get(void)
+{
+    wchar_t p[MAX_PATH]; utils_path(p, MAX_PATH, L"youtube_ws.enabled");
+    DWORD n;
+    wchar_t* txt = read_file_bytes_as_w(p, &n);
+    if (!txt) return ZG_YTWS_DISORDER;                 /* upstream default */
+
+    int mode = ZG_YTWS_DISORDER;
+    wchar_t* line = txt;
+    while (*line) {
+        wchar_t* e = line;
+        while (*e && *e != L'\r' && *e != L'\n') e++;
+        wchar_t saved = *e; *e = 0;
+        if (line[0] && line[0] != L';') {
+            wchar_t* eq = wcschr(line, L'=');
+            if (eq) {
+                const wchar_t* v = eq + 1;
+                if      (_wcsicmp(v, L"disabled") == 0)   mode = ZG_YTWS_DISABLED;
+                else if (_wcsicmp(v, L"ws-fake") == 0)    mode = ZG_YTWS_FAKE;
+                else if (_wcsicmp(v, L"ws-disorder") == 0) mode = ZG_YTWS_DISORDER;
+                else if (_wcsicmp(v, L"ws-disorder2") == 0) mode = ZG_YTWS_DISORDER2;
+            }
+        }
+        *e = saved;
+        while (*e == L'\r' || *e == L'\n') e++;
+        line = e;
+    }
+    HeapFree(GetProcessHeap(), 0, txt);
+    return mode;
+}
+
+BOOL zg_youtube_ws_set(int mode)
+{
+    static const wchar_t* names[ZG_YTWS_COUNT] = {
+        L"disabled", L"ws-fake", L"ws-disorder", L"ws-disorder2"
+    };
+    if (mode < 0 || mode >= ZG_YTWS_COUNT) return FALSE;
+    wchar_t p[MAX_PATH]; utils_path(p, MAX_PATH, L"youtube_ws.enabled");
+
+    char atxt[64];
+    int al = _snprintf(atxt, sizeof(atxt), "mode=%ls\r\n", names[mode]);
+    if (al <= 1) return FALSE;
+    al--;
+
+    HANDLE h = CreateFileW(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                          FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return FALSE;
+    DWORD wr = 0;
+    BOOL ok = WriteFile(h, atxt, (DWORD)al, &wr, NULL) && wr == (DWORD)al;
+    CloseHandle(h);
+    return ok;
+}
+
+/* ================================================================== */
+/* windows 7 — use the cross-signed WinDivert 2.2.0-C from bin\win7      */
+/* ================================================================== */
+
+BOOL zg_is_windows7(void)
+{
+    typedef LONG (WINAPI *FN_RtlGetVersion)(PVOID);
+    BOOL win7 = FALSE;
+    HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll");
+    if (hNtdll) {
+        FN_RtlGetVersion f = (FN_RtlGetVersion)(void*)GetProcAddress(hNtdll, "RtlGetVersion");
+        if (f) {
+            OSVERSIONINFOW ov; ZeroMemory(&ov, sizeof(ov)); ov.dwOSVersionInfoSize = sizeof(ov);
+            if (f(&ov) == 0 && ov.dwMajorVersion == 6 && ov.dwMinorVersion == 1)
+                win7 = TRUE;
+        }
+    }
+    if (!win7) {
+        OSVERSIONINFOW ov; ZeroMemory(&ov, sizeof(ov)); ov.dwOSVersionInfoSize = sizeof(ov);
+        if (GetVersionExW(&ov) && ov.dwMajorVersion == 6 && ov.dwMinorVersion == 1)
+            win7 = TRUE;
+    }
+    return win7;
+}
+
+BOOL zg_ensure_win7_windivert(void)
+{
+    if (!g_paths.files_ok && !g_paths.exe_dir[0]) return FALSE;
+    if (!zg_is_windows7()) return FALSE;
+
+    static int done = 0;
+    if (done) return TRUE;
+    done = 1;
+
+    wchar_t src_dll[MAX_PATH], src_sys[MAX_PATH], dst_dll[MAX_PATH], dst_sys[MAX_PATH];
+    _snwprintf(src_dll, MAX_PATH, L"%swin7\\WinDivert.dll", g_paths.bin_dir);
+    _snwprintf(src_sys, MAX_PATH, L"%swin7\\WinDivert64.sys", g_paths.bin_dir);
+    _snwprintf(dst_dll, MAX_PATH, L"%sWinDivert.dll", g_paths.bin_dir);
+    _snwprintf(dst_sys, MAX_PATH, L"%sWinDivert64.sys", g_paths.bin_dir);
+    src_dll[MAX_PATH-1] = src_sys[MAX_PATH-1] = dst_dll[MAX_PATH-1] = dst_sys[MAX_PATH-1] = 0;
+    if (GetFileAttributesW(src_dll) == INVALID_FILE_ATTRIBUTES) return FALSE;
+    if (GetFileAttributesW(src_sys) == INVALID_FILE_ATTRIBUTES) return FALSE;
+
+    /* failures are ignored: the driver may be loaded right now */
+    CopyFileW(src_dll, dst_dll, FALSE);
+    CopyFileW(src_sys, dst_sys, FALSE);
+    return TRUE;
+}
+
+/* ================================================================== */
 /* strategy .bat parsing — mirrors service.bat :service_install parser */
 /* ================================================================== */
 
@@ -423,9 +572,18 @@ static void expand_vars(wchar_t* tok, size_t cap)
 
     wstr_replace_all(tok, cap, L"%BIN%", g_paths.bin_dir);
     wstr_replace_all(tok, cap, L"%LISTS%", g_paths.lists_dir);
+    wstr_replace_all(tok, cap, L"%LUA%", g_paths.lua_dir);
     wstr_replace_all(tok, cap, L"%GameFilterTCP%", gf_tcp);
     wstr_replace_all(tok, cap, L"%GameFilterUDP%", gf_udp);
     wstr_replace_all(tok, cap, L"%GameFilter%", gf_any);
+
+    /* youtube ws: mirror service.bat :youtube_ws_status */
+    {
+        wchar_t opts[512], prof[1024];
+        zg_youtube_ws_expand(opts, 512, prof, 1024);
+        wstr_replace_all(tok, cap, L"%YoutubeWSOptions%", opts);
+        wstr_replace_all(tok, cap, L"%YoutubeWSProfile%", prof);
+    }
     /* caret-escaped exclamation mark used inside bat strategies */
     wstr_replace_all(tok, cap, L"^!", L"!");
 }
@@ -465,7 +623,7 @@ BOOL zg_parse_strategy(const wchar_t* bat_name, wchar_t* args, size_t args_cap)
         if (cont) *(--e) = 0;                      /* strip trailing caret */
 
         if (!capture) {
-            if (wcsstr(buf, L"winws.exe")) {
+            if (wcsstr(buf, L"winws2.exe")) {
                 capture = TRUE;
                 wcscpy(logical, buf);
             }
@@ -487,9 +645,9 @@ BOOL zg_parse_strategy(const wchar_t* bat_name, wchar_t* args, size_t args_cap)
     BOOL ok = FALSE;
     if (found && logical[0]) {
         /* skip up to and including 'winws.exe' and its closing quote */
-        wchar_t* p = wcsstr(logical, L"winws.exe");
+        wchar_t* p = wcsstr(logical, L"winws2.exe");
         if (p) {
-            p += wcslen(L"winws.exe");
+            p += wcslen(L"winws2.exe");
             if (*p == L'"') p++;
             while (*p == L' ') p++;
 
@@ -863,7 +1021,8 @@ BOOL zg_winws_running(void)
     PROCESSENTRY32W pe; pe.dwSize = sizeof(pe);
     if (Process32FirstW(snap, &pe)) {
         do {
-            if (_wcsicmp(pe.szExeFile, L"winws.exe") == 0) { found = TRUE; break; }
+            if (_wcsicmp(pe.szExeFile, L"winws2.exe") == 0 ||
+                _wcsicmp(pe.szExeFile, L"winws.exe") == 0) { found = TRUE; break; }
         } while (Process32NextW(snap, &pe));
     }
     CloseHandle(snap);
@@ -887,7 +1046,8 @@ static void kill_all_winws(void)
     PROCESSENTRY32W pe; pe.dwSize = sizeof(pe);
     if (Process32FirstW(snap, &pe)) {
         do {
-            if (_wcsicmp(pe.szExeFile, L"winws.exe") == 0) {
+            if (_wcsicmp(pe.szExeFile, L"winws2.exe") == 0 ||
+                _wcsicmp(pe.szExeFile, L"winws.exe") == 0) {
                 HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
                 if (h) {
                     TerminateProcess(h, 0);
@@ -1031,6 +1191,7 @@ BOOL zg_launch_bypass(const wchar_t* strategy_name, wchar_t* err, size_t err_cap
     }
 
     zg_ensure_user_lists();
+    zg_ensure_win7_windivert();
 
     /* enable TCP timestamps (like :tcp_enable) — fire and forget */
     zg_run_hidden(L"netsh", L"interface tcp set global timestamps=enabled");
@@ -1056,7 +1217,7 @@ BOOL zg_launch_bypass(const wchar_t* strategy_name, wchar_t* err, size_t err_cap
     }
 
     wchar_t cmdline[17000];
-    _snwprintf(cmdline, 17000, L"\"%s\" %s", g_paths.winws_path, args);
+    _snwprintf(cmdline, 17000, L"\"%s\" --chdir %s", g_paths.winws_path, args);
     cmdline[16999] = 0;
 
     zg_kill_own_child();
@@ -1131,6 +1292,7 @@ BOOL zg_service_install(const wchar_t* strategy_name, wchar_t* err, size_t err_c
 
     netsh_timestamps();
     zg_ensure_user_lists();
+    zg_ensure_win7_windivert();
 
     /* remove any previous instance (like net stop + sc delete in service.bat) */
     zg_kill_own_child();
@@ -1158,7 +1320,7 @@ BOOL zg_service_install(const wchar_t* strategy_name, wchar_t* err, size_t err_c
     kill_all_winws();
 
     wchar_t binpath[17000];
-    _snwprintf(binpath, 17000, L"\"%s\" %s", g_paths.winws_path, args);
+    _snwprintf(binpath, 17000, L"\"%s\" --chdir %s", g_paths.winws_path, args);
     binpath[16999] = 0;
 
     SC_HANDLE hScm = open_scm(SC_MANAGER_ALL_ACCESS);

@@ -10,7 +10,7 @@
 #include "lang.h"
 
 #define ZG_APP_NAME     L"Zapret GUI"
-#define ZG_GUI_VERSION  L"1.0 (build 1.10.4)"   /* shown everywhere: header, log, exe properties */
+#define ZG_GUI_VERSION  L"2.0 (build 2.0.0)"   /* shown everywhere: header, log, exe properties */
 #define ZG_WND_CLASS    L"ZapretGuiWnd"
 #define ZG_TIMER_STATUS 1
 
@@ -40,6 +40,7 @@
 #define IDC_COMBO_IPSET   202
 #define IDC_COMBO_LANG    203
 #define IDC_COMBO_THEME   204
+#define IDC_COMBO_YTWS    205
 #define IDC_TOGGLE_SVC    300
 #define IDC_TOGGLE_UPD    301
 
@@ -62,5 +63,8 @@ enum { ZG_GAME_OFF = 0, ZG_GAME_UDP, ZG_GAME_TCP, ZG_GAME_ALL };
 
 /* ipset modes (mirror lists/ipset-all.txt states) */
 enum { ZG_IPSET_LOADED = 0, ZG_IPSET_NONE, ZG_IPSET_ANY };
+
+/* youtube ws modes (mirror utils/youtube_ws.enabled) */
+enum { ZG_YTWS_DISABLED = 0, ZG_YTWS_FAKE, ZG_YTWS_DISORDER, ZG_YTWS_DISORDER2, ZG_YTWS_COUNT };
 
 #endif /* ZG_COMMON_H */
