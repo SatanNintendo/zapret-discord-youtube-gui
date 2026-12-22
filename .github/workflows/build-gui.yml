@@ -73,6 +73,7 @@ jobs:
       - name: Package ready-to-run folder (GUI + everything zapret needs)
         run: |
           D=staging-compiled
+          ZIP_NAME="zapret-gui-v2.0-(build-2.0.0)-x64.zip"
           mkdir -p "$D"
           cp gui/build/ZapretGUI.exe "$D/"
           cp gui/dist-README.txt "$D/README-GUI.txt"
@@ -85,8 +86,8 @@ jobs:
           test -f "$D/bin/WinDivert64.sys"
           test -f "$D/service.bat"
           ls "$D"/general*.bat >/dev/null
-          (cd "$D" && zip -r -X ../zapret-gui-v2.0-(build-2.0.0)-x64.zip .)
-          sha256sum zapret-gui-v2.0-(build-2.0.0)-x64.zip
+          (cd "$D" && zip -r -X "../$ZIP_NAME" .)
+          sha256sum "$ZIP_NAME"
 
       - name: Upload compiled artifact
         uses: actions/upload-artifact@v4
@@ -112,9 +113,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.upload_tag }}
         run: |
+          ZIP_NAME="zapret-gui-v2.0-(build-2.0.0)-x64.zip"
           gh release create "$TAG" \
             --title "Zapret GUI $TAG" \
             --notes "Manual build of Zapret GUI (x64, Windows 7 SP1+ compatible) from commit $GITHUB_SHA." \
             --verify-tag \
-            zapret-gui-v2.0-(build-2.0.0)-x64.zip || \
-          gh release upload "$TAG" zapret-gui-v2.0-(build-2.0.0)-x64.zip --clobber
+            "$ZIP_NAME" || \
+          gh release upload "$TAG" "$ZIP_NAME" --clobber
