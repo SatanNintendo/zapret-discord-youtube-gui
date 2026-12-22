@@ -77,14 +77,17 @@ jobs:
           mkdir -p "$D"
           cp gui/build/ZapretGUI.exe "$D/"
           cp gui/dist-README.txt "$D/README-GUI.txt"
-          # zapret itself: winws.exe + WinDivert (bin), lists, strategies, service files
-          cp -r bin lists utils .service "$D/"
+          # zapret itself: winws2 + WinDivert (bin), lists, lua, strategies, service files
+          cp -r bin lists lua utils .service "$D/"
           cp service.bat README.md "$D/"
           cp general*.bat "$D/"
           # sanity: the GUI refuses to work without these
           test -f "$D/bin/winws2.exe"
           test -f "$D/bin/WinDivert64.sys"
           test -f "$D/service.bat"
+          test -f "$D/lua/blobs.lua"
+          test -f "$D/lua/zapret-lib.lua"
+          test -f "$D/lua/zapret-antidpi.lua"
           ls "$D"/general*.bat >/dev/null
           (cd "$D" && zip -r -X "../$ZIP_NAME" .)
           sha256sum "$ZIP_NAME"
