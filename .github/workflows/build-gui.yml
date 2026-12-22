@@ -57,7 +57,7 @@ jobs:
           def has_utf16(s):
               return s.encode('utf-16-le') in data
           checks = {
-              'version 1.0 (build 1.10.4)': has_utf16('1.0 (build 1.10.4)'),
+              'version 2.0 (build 2.0.0)': has_utf16('2.0 (build 2.0.0)'),
               'RU title':      has_utf16('Zapret GUI — Discord и YouTube'),
               'EN title':      has_utf16('Zapret GUI — Discord & YouTube'),
               'RU tray exit':  has_utf16('Полный выход'),
@@ -81,18 +81,18 @@ jobs:
           cp service.bat README.md "$D/"
           cp general*.bat "$D/"
           # sanity: the GUI refuses to work without these
-          test -f "$D/bin/winws.exe"
+          test -f "$D/bin/winws2.exe"
           test -f "$D/bin/WinDivert64.sys"
           test -f "$D/service.bat"
           ls "$D"/general*.bat >/dev/null
-          (cd "$D" && zip -r -X ../zapret-gui-compiled.zip .)
-          sha256sum zapret-gui-compiled.zip
+          (cd "$D" && zip -r -X ../zapret-gui-v2.0-(build-2.0.0)-x64.zip .)
+          sha256sum zapret-gui-v2.0-(build-2.0.0)-x64.zip
 
       - name: Upload compiled artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zapret-gui-compiled-x64
-          path: zapret-gui-compiled.zip
+          name: zapret-gui-v2.0-(build-2.0.0)-x64
+          path: zapret-gui-v2.0-(build-2.0.0)-x64.zip
           if-no-files-found: error
 
       - name: Upload source snapshot artifact
@@ -116,5 +116,5 @@ jobs:
             --title "Zapret GUI $TAG" \
             --notes "Manual build of Zapret GUI (x64, Windows 7 SP1+ compatible) from commit $GITHUB_SHA." \
             --verify-tag \
-            zapret-gui-compiled.zip || \
-          gh release upload "$TAG" zapret-gui-compiled.zip --clobber
+            zapret-gui-v2.0-(build-2.0.0)-x64.zip || \
+          gh release upload "$TAG" zapret-gui-v2.0-(build-2.0.0)-x64.zip --clobber
