@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <wctype.h>
+#include <wchar.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -590,6 +591,7 @@ static void expand_vars(wchar_t* tok, size_t cap)
 
 BOOL zg_parse_strategy(const wchar_t* bat_name, wchar_t* args, size_t args_cap)
 {
+    if (!args || args_cap == 0) return FALSE;
     args[0] = 0;
     if (!bat_name || !bat_name[0]) return FALSE;
 
@@ -600,82 +602,103 @@ BOOL zg_parse_strategy(const wchar_t* bat_name, wchar_t* args, size_t args_cap)
     wchar_t* txt = read_file_bytes_as_w(path, &n);
     if (!txt) return FALSE;
 
-    /* walk logical lines (join ".... ^" continuations), find winws.exe line */
+    /*
+     * Do not tokenize this command line here.  The batch files deliberately
+     * use quoted values such as --name="Discord Voice" and
+     * --hostlist="C:\\path with spaces\\list.txt".  Removing those quotes
+     * changes the argument boundaries when CreateProcessW starts winws2.exe.
+     * We only need to expand the small set of batch variables understood by
+     * expand_vars(), so keep the original quoting intact.
+     *
+     * Also, upstream strategies put a single empty physical line after some
+     * caret-continued lines.  CMD consumes that blank line as part of the
+     * continuation; treating it as the end of the command truncates every
+     * profile after the initial --wf-* options and leaves winws2 with no
+     * useful desync rules.
+     */
     wchar_t logical[16384];
     logical[0] = 0;
-    BOOL capture = FALSE, found = FALSE;
+    const size_t logical_cap = sizeof(logical) / sizeof(logical[0]);
+    BOOL capture = FALSE;
+    BOOL found = FALSE;
+    BOOL overflow = FALSE;
 
     wchar_t* cur = txt;
-    while (*cur && !found) {
-        /* extract one physical line */
+    while (*cur && !found && !overflow) {
         wchar_t* eol = wcspbrk(cur, L"\r\n");
         size_t len = eol ? (size_t)(eol - cur) : wcslen(cur);
-        wchar_t buf[8192];
-        if (len >= 8192) len = 8191;
-        wcsncpy(buf, cur, len);
-        buf[len] = 0;
+        wchar_t line[8192];
+        if (len >= sizeof(line) / sizeof(line[0])) {
+            overflow = TRUE;
+            break;
+        }
+        wmemcpy(line, cur, len);
+        line[len] = 0;
 
-        /* trim right */
-        wchar_t* e = buf + wcslen(buf);
-        while (e > buf && *(e - 1) == L' ') *(--e) = 0;
+        /* Ignore blank lines inside a continued command. */
+        wchar_t* begin = line;
+        while (*begin == L' ' || *begin == L'\t') begin++;
+        if (capture && !*begin) {
+            if (!eol) break;
+            cur = eol + ((*eol == L'\r' && eol[1] == L'\n') ? 2 : 1);
+            continue;
+        }
 
-        BOOL cont = (e > buf && *(e - 1) == L'^');
-        if (cont) *(--e) = 0;                      /* strip trailing caret */
-
+        wchar_t* command_part = line;
         if (!capture) {
-            if (wcsstr(buf, L"winws2.exe")) {
-                capture = TRUE;
-                wcscpy(logical, buf);
+            wchar_t* exe = wcsstr(line, L"winws2.exe");
+            if (!exe) {
+                if (!eol) break;
+                cur = eol + ((*eol == L'\r' && eol[1] == L'\n') ? 2 : 1);
+                continue;
             }
-        } else {
-            /* guard the concat: logical + " " + buf must fit */
-            if (wcslen(logical) + wcslen(buf) + 2 >=
-                sizeof(logical) / sizeof(logical[0])) {
+
+            capture = TRUE;
+            command_part = exe + wcslen(L"winws2.exe");
+            if (*command_part == L'"') command_part++;
+            while (*command_part == L' ' || *command_part == L'\t') command_part++;
+        }
+
+        /* Strip only the final caret used for CMD line continuation. */
+        size_t part_len = wcslen(command_part);
+        while (part_len > 0 && (command_part[part_len - 1] == L' ' ||
+                                command_part[part_len - 1] == L'\t'))
+            command_part[--part_len] = 0;
+        BOOL continues = (part_len > 0 && command_part[part_len - 1] == L'^');
+        if (continues) {
+            command_part[--part_len] = 0;
+            while (part_len > 0 && (command_part[part_len - 1] == L' ' ||
+                                    command_part[part_len - 1] == L'\t'))
+                command_part[--part_len] = 0;
+        }
+
+        if (part_len > 0) {
+            size_t used = wcslen(logical);
+            size_t separator = (used > 0) ? 1 : 0;
+            if (used + separator + part_len >= logical_cap) {
+                overflow = TRUE;
                 break;
             }
-            if (logical[0]) wcscat(logical, L" ");
-            wcscat(logical, buf);
+            if (separator) logical[used++] = L' ';
+            wmemcpy(logical + used, command_part, part_len);
+            logical[used + part_len] = 0;
         }
-        if (capture && !cont) { found = TRUE; break; }
+
+        if (!continues) {
+            found = TRUE;
+            break;
+        }
 
         if (!eol) break;
         cur = eol + ((*eol == L'\r' && eol[1] == L'\n') ? 2 : 1);
     }
 
     BOOL ok = FALSE;
-    if (found && logical[0]) {
-        /* skip up to and including 'winws.exe' and its closing quote */
-        wchar_t* p = wcsstr(logical, L"winws2.exe");
-        if (p) {
-            p += wcslen(L"winws2.exe");
-            if (*p == L'"') p++;
-            while (*p == L' ') p++;
-
-            /* tokenize respecting quotes */
-            while (*p) {
-                wchar_t tok[2048];
-                int tl = 0;
-                while (*p == L' ') p++;
-                BOOL inq = FALSE, got = FALSE;
-                while (*p && tl < 2000) {
-                    if (*p == L'"') inq = !inq;
-                    else if (*p == L' ' && !inq) break;
-                    tok[tl++] = *p++;
-                    got = TRUE;
-                }
-                tok[tl] = 0;
-                if (!got) break;
-
-                wchar_t exp[4096];
-                wcsncpy(exp, tok, 4095);
-                exp[4095] = 0;
-                expand_vars(exp, 4096);
-
-                if (args[0]) wcscat(args, L" ");
-                if (wcslen(args) + wcslen(exp) + 1 < args_cap)
-                    wcscat(args, exp);
-                else { ok = FALSE; break; }
-            }
+    if (found && !overflow && logical[0]) {
+        size_t logical_len = wcslen(logical);
+        if (logical_len < args_cap) {
+            wmemcpy(args, logical, logical_len + 1);
+            expand_vars(args, args_cap);
             ok = (args[0] != 0);
         }
     }
