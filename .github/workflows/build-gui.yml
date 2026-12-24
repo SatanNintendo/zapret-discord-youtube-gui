@@ -57,7 +57,7 @@ jobs:
           def has_utf16(s):
               return s.encode('utf-16-le') in data
           checks = {
-              'version 1.0 (build 1.10.4)': has_utf16('1.0 (build 1.10.4)'),
+              'version 2.0 (build 2.0.0)': has_utf16('2.0 (build 2.0.0)'),
               'RU title':      has_utf16('Zapret GUI — Discord и YouTube'),
               'EN title':      has_utf16('Zapret GUI — Discord & YouTube'),
               'RU tray exit':  has_utf16('Полный выход'),
@@ -73,26 +73,30 @@ jobs:
       - name: Package ready-to-run folder (GUI + everything zapret needs)
         run: |
           D=staging-compiled
+          ZIP_NAME="zapret-gui-v2.0-(build-2.0.0)-x64.zip"
           mkdir -p "$D"
           cp gui/build/ZapretGUI.exe "$D/"
           cp gui/dist-README.txt "$D/README-GUI.txt"
-          # zapret itself: winws.exe + WinDivert (bin), lists, strategies, service files
-          cp -r bin lists utils .service "$D/"
+          # zapret itself: winws2 + WinDivert (bin), lists, lua, strategies, service files
+          cp -r bin lists lua utils .service "$D/"
           cp service.bat README.md "$D/"
           cp general*.bat "$D/"
           # sanity: the GUI refuses to work without these
-          test -f "$D/bin/winws.exe"
+          test -f "$D/bin/winws2.exe"
           test -f "$D/bin/WinDivert64.sys"
           test -f "$D/service.bat"
+          test -f "$D/lua/blobs.lua"
+          test -f "$D/lua/zapret-lib.lua"
+          test -f "$D/lua/zapret-antidpi.lua"
           ls "$D"/general*.bat >/dev/null
-          (cd "$D" && zip -r -X ../zapret-gui-compiled.zip .)
-          sha256sum zapret-gui-compiled.zip
+          (cd "$D" && zip -r -X "../$ZIP_NAME" .)
+          sha256sum "$ZIP_NAME"
 
       - name: Upload compiled artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zapret-gui-compiled-x64
-          path: zapret-gui-compiled.zip
+          name: zapret-gui-v2.0-(build-2.0.0)-x64
+          path: zapret-gui-v2.0-(build-2.0.0)-x64.zip
           if-no-files-found: error
 
       - name: Upload source snapshot artifact
@@ -112,9 +116,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.upload_tag }}
         run: |
+          ZIP_NAME="zapret-gui-v2.0-(build-2.0.0)-x64.zip"
           gh release create "$TAG" \
             --title "Zapret GUI $TAG" \
             --notes "Manual build of Zapret GUI (x64, Windows 7 SP1+ compatible) from commit $GITHUB_SHA." \
             --verify-tag \
-            zapret-gui-compiled.zip || \
-          gh release upload "$TAG" zapret-gui-compiled.zip --clobber
+            "$ZIP_NAME" || \
+          gh release upload "$TAG" "$ZIP_NAME" --clobber

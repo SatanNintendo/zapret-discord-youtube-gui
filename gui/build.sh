@@ -16,6 +16,7 @@ echo "[1/3] compiling resources..."
 
 echo "[2/3] compiling sources..."
 "$CXX" -municode -mwindows -O2 -Wall -Wextra -std=c++17 \
+    -DWINVER=0x0601 -D_WIN32_WINNT=0x0601 \
     src/main.cpp \
     src/controls.cpp \
     src/gfx.cpp \

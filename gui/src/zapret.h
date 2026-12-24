@@ -34,9 +34,10 @@ typedef struct {
     wchar_t real_exe_dir[MAX_PATH];/* where ZapretGUI.exe actually runs from     */
     wchar_t bin_dir[MAX_PATH];     /* ...\bin\                             */
     wchar_t lists_dir[MAX_PATH];   /* ...\lists\                           */
+    wchar_t lua_dir[MAX_PATH];     /* ...\lua\                             */
     wchar_t utils_dir[MAX_PATH];  /* ...\utils\                           */
-    wchar_t winws_path[MAX_PATH]; /* ...\bin\winws.exe                    */
-    BOOL   files_ok;               /* winws.exe present                    */
+    wchar_t winws_path[MAX_PATH]; /* ...\bin\winws2.exe                   */
+    BOOL   files_ok;               /* winws2.exe present                   */
     int    detect;                 /* ZG_DET_* — how exe_dir was chosen     */
 } ZgPaths;
 
@@ -44,7 +45,7 @@ extern ZgPaths g_paths;
 
 void   zg_paths_init(void);
 BOOL   zg_set_base_dir(const wchar_t* dir);     /* rebase + recheck; returns files_ok */
-BOOL   zg_dir_has_winws(const wchar_t* dir);     /* <dir>\bin\winws.exe present?      */
+BOOL   zg_dir_has_winws(const wchar_t* dir);     /* <dir>\bin\winws2.exe present?     */
 BOOL   zg_autosearch_dir(wchar_t* out, DWORD cap); /* config + exe + parents + subdirs */
 const wchar_t* zg_search_report(void);          /* dirs checked by the last search  */
 void   zg_save_dir_config(const wchar_t* dir);   /* remember dir in %APPDATA%        */
@@ -71,6 +72,14 @@ int    zg_ipset_get(void);                               /* ZG_IPSET_* */
 BOOL   zg_ipset_set(int mode);
 BOOL   zg_checkupdates_enabled(void);
 BOOL   zg_checkupdates_set(BOOL enable);
+
+/* youtube ws (mirror utils/youtube_ws.enabled) */
+int    zg_youtube_ws_get(void);                       /* ZG_YTWS_*  */
+BOOL   zg_youtube_ws_set(int mode);
+
+/* windows 7: swap in the cross-signed WinDivert 2.2.0-C from bin\win7 */
+BOOL   zg_is_windows7(void);
+BOOL   zg_ensure_win7_windivert(void);
 void   zg_ensure_user_lists(void);
 
 /* running the bypass */

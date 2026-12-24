@@ -1,8 +1,9 @@
 @echo off
-set "LOCAL_VERSION=1.10.4"
+set "LOCAL_VERSION=2.0.0"
 
 :: External commands
 if "%~1"=="status_zapret" (
+    call :ensure_win7_windivert
     call :test_service zapret soft
     call :tcp_enable
     exit /b
@@ -24,6 +25,11 @@ if "%~1"=="check_updates" (
 
 if "%~1"=="load_game_filter" (
     call :game_switch_status
+    exit /b
+)
+
+if "%~1"=="load_youtube_ws" (
+    call :youtube_ws_status
     exit /b
 )
 
@@ -88,6 +94,7 @@ cls
 
 call :ipset_switch_status
 call :game_switch_status
+call :youtube_ws_status
 call :check_updates_switch_status
 call :get_strategy_name
 
@@ -99,30 +106,36 @@ echo.  !CurrentStrategy!
 echo   ----------------------------------------
 echo.
 echo   :: SERVICE
-echo      1. Install Service
+sc query "zapret" >nul 2>&1
+if errorlevel 1 (
+    echo      1. Install Service
+) else (
+    echo      1. Reinstall Service
+)
 echo      2. Remove Services
 echo      3. Check Status
 echo.
 echo   :: SETTINGS
-echo      4. Game Filter         [!GameFilterStatus!]
-echo      5. IPSet Filter        [!IPsetStatus!]
-echo      6. Auto-Update Check   [!CheckUpdatesStatus!]
-echo      7. Replace active fakes
+echo      4. Game Filter            [!GameFilterStatus!]
+echo      5. IPSet Filter           [!IPsetStatus!]
+echo      6. Auto-Update Check      [!CheckUpdatesStatus!]
+echo      7. YouTube WS             [!YoutubeWSMode!]
+echo      8. Replace Active Fakes
 echo.
 echo   :: UPDATES
-echo      8. Update IPSet List
-echo      9. Update Hosts File
-echo      10. Check for Updates
+echo      9. Update IPSet List
+echo      10. Update Hosts File
+echo      11. Check for Updates
 echo.
 echo   :: TOOLS
-echo      11. Run Diagnostics
-echo      12. Run Tests
+echo      12. Run Diagnostics
+echo      13. Run Tests
 echo.
 echo   ----------------------------------------
 echo      0. Exit
 echo.
 
-set /p menu_choice=   Select option (0-12): 
+set /p "menu_choice=   Select option (0-13): "
 
 if "%menu_choice%"=="1" goto service_install
 if "%menu_choice%"=="2" goto service_remove
@@ -130,12 +143,13 @@ if "%menu_choice%"=="3" goto service_status
 if "%menu_choice%"=="4" goto game_switch
 if "%menu_choice%"=="5" goto ipset_switch
 if "%menu_choice%"=="6" goto check_updates_switch
-if "%menu_choice%"=="7" goto replace_active_fakes
-if "%menu_choice%"=="8" goto ipset_update
-if "%menu_choice%"=="9" goto hosts_update
-if "%menu_choice%"=="10" goto service_check_updates
-if "%menu_choice%"=="11" goto service_diagnostics
-if "%menu_choice%"=="12" goto run_tests
+if "%menu_choice%"=="7" goto youtube_ws_switch
+if "%menu_choice%"=="8" goto replace_active_fakes
+if "%menu_choice%"=="9" goto ipset_update
+if "%menu_choice%"=="10" goto hosts_update
+if "%menu_choice%"=="11" goto service_check_updates
+if "%menu_choice%"=="12" goto service_diagnostics
+if "%menu_choice%"=="13" goto run_tests
 if "%menu_choice%"=="0" exit /b
 goto menu
 
@@ -184,11 +198,11 @@ if not exist "%BIN_PATH%\*.sys" (
 )
 echo:
 
-tasklist /FI "IMAGENAME eq winws.exe" | find /I "winws.exe" > nul
+tasklist /FI "IMAGENAME eq winws2.exe" | find /I "winws2.exe" > nul
 if !errorlevel!==0 (
-    call :PrintGreen "Bypass (winws.exe) is RUNNING."
+    call :PrintGreen "Bypass (winws2.exe) is RUNNING."
 ) else (
-    call :PrintRed "Bypass (winws.exe) is NOT running."
+    call :PrintRed "Bypass (winws2.exe) is NOT running."
 )
 
 pause
@@ -232,9 +246,9 @@ if !errorlevel!==0 (
     echo Service "%SRVCNAME%" is not installed.
 )
 
-tasklist /FI "IMAGENAME eq winws.exe" | find /I "winws.exe" > nul
+tasklist | findstr /I /L /C:"winws.exe" /C:"winws2.exe" > nul
 if !errorlevel!==0 (
-    taskkill /IM winws.exe /F > nul
+    taskkill /IM winws.exe /IM winws2.exe /F > nul 2>&1
 )
 
 sc query "WinDivert" >nul 2>&1
@@ -252,6 +266,28 @@ sc delete "WinDivert14" >nul 2>&1
 pause
 goto menu
 
+
+
+:: WIN7 WINDIVERT ======================
+:: Windows 7 needs the 2.2.0-C driver (cross-signed). Keep both sets:
+:: bin\WinDivert.* (modern, Win8+) and bin\win7\WinDivert.* (Win7).
+:ensure_win7_windivert
+set "WD7DIR=%~dp0bin\win7"
+if not exist "%WD7DIR%\WinDivert.dll" exit /b 0
+if not exist "%WD7DIR%\WinDivert64.sys" exit /b 0
+
+set "WD7BUILD="
+for /f "tokens=2 delims==" %%B in ('wmic os get BuildNumber /value 2^>nul') do if not defined WD7BUILD set "WD7BUILD=%%B"
+if not defined WD7BUILD exit /b 0
+set "WD7BUILD=%WD7BUILD: =%"
+if "%WD7BUILD%"=="7600" goto wd7apply
+if "%WD7BUILD%"=="7601" goto wd7apply
+exit /b 0
+
+:wd7apply
+copy /y "%WD7DIR%\WinDivert.dll" "%~dp0bin\WinDivert.dll" >nul 2>&1
+copy /y "%WD7DIR%\WinDivert64.sys" "%~dp0bin\WinDivert64.sys" >nul 2>&1
+exit /b 0
 
 :: INSTALL =============================
 :service_install
@@ -272,13 +308,13 @@ for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -Literal
     set "file!count!=%%F"
 )
 
-echo   0. Exit
+echo   0. Back
 
 echo.
 
 :: Choosing file
 set "choice="
-set /p "choice=Input option (0-!count!, default: 0): "
+set /p "choice=Select option (0-!count!, default: 0): "
 if "!choice!"=="" (
     set "choice=0"
 )
@@ -289,99 +325,65 @@ if "!choice!"=="0" (
 
 set "selectedFile=!file%choice%!"
 if not defined selectedFile (
-    echo Invalid choice, exiting...
+    echo Invalid option. Returning to the main menu.
     pause
     goto menu
 )
 
-:: Args that should be followed by value
-set "args_with_value=sni host altorder"
-
-:: Parsing args (mergeargs: 2=start param|3=arg with value|1=params args|0=default)
-set "args="
+:: Parsing args
+call :youtube_ws_status
+set "args=--chdir"
 set "capture=0"
-set "mergeargs=0"
-set "BIN=%~dp0bin\"
-set "LISTS=%~dp0lists\"
 set QUOTE="
 
-for /f "tokens=*" %%a in ('type "!selectedFile!"') do (
+for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
     set "line=%%a"
-    call set "line=%%line:^!=EXCL_MARK%%"
-    call set "line=!line!"
-
-    echo !line! | findstr /i "winws.exe" >nul
-    if not errorlevel 1 (
-        set "capture=1"
+    if !capture!==0 if /i "!line:~0,6!"=="start " (
+        set "tail=!line:*winws2.exe"=!"
+        if not "!tail!"=="!line!" (
+            set "line=!tail!"
+            set "capture=1"
+        )
     )
 
     if !capture!==1 (
-        if not defined args (
-            set "line=!line:*winws.exe"=!"
+        if "!line:~-1!"=="^" (
+            set "line=!line:~0,-1!"
+        ) else (
+            set "capture=2"
         )
+        if "!line:~0,1!"==" " set "line=!line:~1!"
+        if "!line:~-1!"==" " set "line=!line:~0,-1!"
 
-        set "temp_args="
-        for %%i in (!line!) do (
-            set "arg=%%i"
-
-            if not "!arg!"=="^" if not "!arg!"=="^^" (
-                if "!arg:~0,2!" EQU "--" if not !mergeargs!==0 (
-                    set "mergeargs=0"
-                )
-
-                if "!arg:~0,1!" EQU "!QUOTE!" (
-                    set "arg=!arg:~1,-1!"
-
-                    echo !arg! | findstr ":" >nul
-                    if !errorlevel!==0 (
-                        set "arg=\!QUOTE!!arg!\!QUOTE!"
-                    ) else if "!arg:~0,1!"=="@" (
-                        set "arg=\!QUOTE!@%~dp0!arg:~1!\!QUOTE!"
-                    ) else (
-                        set "arg=\!QUOTE!%~dp0!arg!\!QUOTE!"
-                    )
-                )
-
-                if !mergeargs!==1 (
-                    set "temp_args=!temp_args!,!arg!"
-                ) else if !mergeargs!==3 (
-                    set "temp_args=!temp_args!=!arg!"
-                    set "mergeargs=1"
-                ) else (
-                    set "temp_args=!temp_args! !arg!"
-                )
-
-                if "!arg:~0,2!" EQU "--" (
-                    set "mergeargs=2"
-                ) else if !mergeargs! GEQ 1 (
-                    if !mergeargs!==2 set "mergeargs=1"
-
-                    for %%x in (!args_with_value!) do (
-                        if /i "%%x"=="!arg!" (
-                            set "mergeargs=3"
-                        )
-                    )
-                )
-            )
-        )
-
-        if not "!temp_args!"=="" (
-            set "args=!args! !temp_args!"
-        )
+        set "line=!line:%%BIN%%=.\!"
+        set "line=!line:%%LISTS%%=..\lists\!"
+        set "line=!line:%%LUA%%=..\lua\!"
+        set "line=!line:%%GameFilter%%=%GameFilter%!"
+        set "line=!line:%%GameFilterTCP%%=%GameFilterTCP%!"
+        set "line=!line:%%GameFilterUDP%%=%GameFilterUDP%!"
+        set "line=!line:%%YoutubeWSOptions%%=%YoutubeWSOptions%!"
+        set "line=!line:%%YoutubeWSProfile%%=%YoutubeWSProfile%!"
+        set "args=!args! !line!"
     )
 )
+
+if not !capture!==2 (
+    echo Could not read the winws2 command from "!selectedFile!".
+    pause
+    goto menu
+)
+set "ARGS=!args:%QUOTE%=\%QUOTE%!"
 
 :: Creating service with parsed args
 call :tcp_enable
 
-set ARGS=%args%
-call set "ARGS=%%ARGS:EXCL_MARK=^!%%"
 echo Final args: !ARGS!
 set SRVCNAME=zapret
 
 net stop %SRVCNAME% >nul 2>&1
 sc delete %SRVCNAME% >nul 2>&1
-sc create %SRVCNAME% binPath= "\"%BIN_PATH%winws.exe\" !ARGS!" DisplayName= "zapret" start= auto
+call :ensure_win7_windivert
+sc create %SRVCNAME% binPath= "\"!BIN_PATH!winws2.exe\" !ARGS!" DisplayName= "zapret" start= auto
 sc description %SRVCNAME% "Zapret DPI bypass software"
 sc start %SRVCNAME%
 for %%F in ("!file%choice%!") do (
@@ -404,7 +406,7 @@ set "GITHUB_RELEASE_URL=https://github.com/Flowseal/zapret-discord-youtube/relea
 set "GITHUB_DOWNLOAD_URL=https://github.com/Flowseal/zapret-discord-youtube/releases/latest"
 
 :: Get the latest version from GitHub
-for /f "delims=" %%A in ('powershell -NoProfile -Command "(Invoke-WebRequest -Uri \"%GITHUB_VERSION_URL%\" -Headers @{\"Cache-Control\"=\"no-cache\"} -UseBasicParsing -TimeoutSec 5).Content.Trim()" 2^>nul') do set "GITHUB_VERSION=%%A"
+for /f "delims=" %%A in ('powershell -NoProfile -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {}; $wc = New-Object Net.WebClient; $wc.Headers.Add('Cache-Control','no-cache'); $wc.DownloadString('%GITHUB_VERSION_URL%').Trim()" 2^>nul') do set "GITHUB_VERSION=%%A"
 
 :: Error handling
 if not defined GITHUB_VERSION (
@@ -625,14 +627,14 @@ if exist "%hostsFile%" (
 )
 
 :: WinDivert conflict
-tasklist /FI "IMAGENAME eq winws.exe" | find /I "winws.exe" > nul
+tasklist /FI "IMAGENAME eq winws2.exe" | find /I "winws2.exe" > nul
 set "winws_running=!errorlevel!"
 
 sc query "WinDivert" | findstr /I "RUNNING STOP_PENDING" > nul
 set "windivert_running=!errorlevel!"
 
 if !winws_running! neq 0 if !windivert_running!==0 (
-    call :PrintYellow "[?] winws.exe is not running but WinDivert service is active. Attempting to delete WinDivert..."
+    call :PrintYellow "[?] winws2.exe is not running but WinDivert service is active. Attempting to delete WinDivert..."
     
     net stop "WinDivert" >nul 2>&1
     sc delete "WinDivert" >nul 2>&1
@@ -827,7 +829,7 @@ echo   5. Change TCP port range (current: %GameFilterTCPRange%)
 echo   6. Change UDP port range (current: %GameFilterUDPRange%)
 echo   7. Change TCP and UDP port ranges
 echo.
-echo.  0. Exit
+echo   0. Back
 echo.
 set "GameFilterChoice=0"
 set /p "GameFilterChoice=Select option (0-7, default: 0): "
@@ -926,6 +928,75 @@ exit /b
 exit /b
 
 
+:: YOUTUBE WS ===========================
+:youtube_ws_status
+set "YoutubeWSFile=%~dp0utils\youtube_ws.enabled"
+set "YoutubeWSRequestedMode="
+set "YoutubeWSMode="
+set "YoutubeWSModeCount=0"
+set "YoutubeWSOptions="
+set "YoutubeWSProfile="
+
+for /f "tokens=2 delims==" %%A in ('findstr /i /r /x /c:"mode=[a-z][a-z0-9-]*" "%YoutubeWSFile%" 2^>nul') do set "YoutubeWSRequestedMode=%%A"
+if not exist "%YoutubeWSFile%" set "YoutubeWSRequestedMode=ws-disorder"
+
+:: Mode name, ClientHello actions, optional global argument.
+call :youtube_ws_mode disabled
+call :youtube_ws_mode ws-fake "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero" "--blob=gz:0x00000000"
+call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
+call :youtube_ws_mode ws-disorder2 "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero"
+
+if not exist "%YoutubeWSFile%" call :save_youtube_ws_settings
+if /i "%YoutubeWSMode%"=="disabled" exit /b 0
+
+:: Both launch paths resolve these Lua files from bin.
+set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"..\lua\wssize-retry.lua""
+if defined YoutubeWSExtra set "YoutubeWSOptions=%YoutubeWSOptions% %YoutubeWSExtra%"
+set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --lua-desync=wssize_first_retry --lua-desync=wssize_fixer:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
+exit /b 0
+
+
+:youtube_ws_mode
+set /a YoutubeWSModeCount+=1
+set "YoutubeWSMode%YoutubeWSModeCount%=%~1"
+if /i not "%YoutubeWSRequestedMode%"=="%~1" (
+    if defined YoutubeWSMode exit /b 0
+    if /i not "%~1"=="disabled" exit /b 0
+)
+set "YoutubeWSMode=%~1"
+set "YoutubeWSActions=%~2"
+set "YoutubeWSExtra=%~3"
+exit /b 0
+
+
+:youtube_ws_switch
+cls
+echo.
+echo   YouTube WS [!YoutubeWSMode!]
+echo.
+for /l %%N in (1,1,!YoutubeWSModeCount!) do echo   %%N. !YoutubeWSMode%%N!
+echo   0. Back
+echo.
+set "YoutubeWSChoice="
+set /p "YoutubeWSChoice=Select option (0-!YoutubeWSModeCount!, default: 0): "
+set "YoutubeWSMode="
+for /l %%N in (1,1,!YoutubeWSModeCount!) do if "!YoutubeWSChoice!"=="%%N" set "YoutubeWSMode=!YoutubeWSMode%%N!"
+if not defined YoutubeWSMode goto menu
+call :save_youtube_ws_settings
+if errorlevel 1 (
+    echo Could not save the YouTube WS setting
+) else (
+    echo Restart the strategy or reinstall the service to apply the change
+)
+pause
+goto menu
+
+
+:save_youtube_ws_settings
+> "%YoutubeWSFile%" (echo mode=%YoutubeWSMode%) || exit /b 1
+exit /b 0
+
+
 :: CHECK UPDATES SWITCH =================
 :check_updates_switch_status
 chcp 437 > nul
@@ -1008,8 +1079,6 @@ echo Enter the fake type number and the fake file number to replace it with.
 echo Example: 1 4 (replaces Discord UDP with fake file under number 4)
 echo          2 1 (replaces GameFilter UDP with fake file under number 1)
 echo.
-echo Press ENTER or 0 to return.
-echo.
 echo   ----------------------------------------
 echo.
 echo Fake types:
@@ -1018,6 +1087,8 @@ echo   2. GameFilter UDP  (current: !current_game_fake!)
 echo.
 echo Fake files:
 for /l %%N in (1,1,!fake_count!) do echo   %%N. !fake_name%%N!
+echo.
+echo   0. Back (or press Enter)
 echo.
 
 set "replace_choice="
@@ -1143,6 +1214,11 @@ cls
 set "listFile=%~dp0lists\ipset-all.txt"
 set "url=https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/refs/heads/main/.service/ipset-service.txt"
 
+call :ipset_switch_status
+if /i not "!IPsetStatus!"=="loaded" (
+    call :PrintYellow "[WARNING] A successful update will reset the IPSet filter from '!IPsetStatus!' to 'loaded'."
+)
+
 echo Updating ipset-all...
 
 if exist "%SystemRoot%\System32\curl.exe" (
@@ -1158,8 +1234,9 @@ if exist "%SystemRoot%\System32\curl.exe" (
         "$out = '%listFile%';" ^
         "$dir = Split-Path -Parent $out;" ^
         "if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null };" ^
-        "$res = Invoke-WebRequest -Uri $url -TimeoutSec 10 -UseBasicParsing;" ^
-        "if ($res.StatusCode -eq 200) { $res.Content | Out-File -FilePath $out -Encoding UTF8 } else { exit 1 }"
+        "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {};" ^
+        "$wc = New-Object Net.WebClient;" ^
+        "try { $wc.DownloadFile($url, $out) } catch { exit 1 }"
 )
 
 echo Finished
@@ -1189,8 +1266,9 @@ if exist "%SystemRoot%\System32\curl.exe" (
     powershell -NoProfile -Command ^
         "$url = '%requestUrl%';" ^
         "$out = '%tempFile%';" ^
-        "$res = Invoke-WebRequest -Uri $url -TimeoutSec 10 -UseBasicParsing;" ^
-        "if ($res.StatusCode -eq 200) { $res.Content | Out-File -FilePath $out -Encoding UTF8 } else { exit 1 }"
+        "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {};" ^
+        "$wc = New-Object Net.WebClient;" ^
+        "try { $wc.DownloadFile($url, $out) } catch { exit 1 }"
 )
 if not exist "%tempFile%" (
     call :PrintRed "Failed to download hosts file from repository"

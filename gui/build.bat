@@ -12,6 +12,7 @@ if errorlevel 1 goto :err
 
 echo [2/3] compiling sources...
 g++ -municode -mwindows -O2 -Wall -Wextra -std=c++17 ^
+    -DWINVER=0x0601 -D_WIN32_WINNT=0x0601 ^
     src\main.cpp ^
     src\controls.cpp ^
     src\gfx.cpp ^

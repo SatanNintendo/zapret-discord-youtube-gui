@@ -72,6 +72,7 @@ enum {
     S_LBL_IPSET,
     S_LBL_LANG,
     S_LBL_THEME,
+    S_LBL_YTWS,
 
     /* theme names */
     S_TH_DARK,
@@ -186,6 +187,8 @@ enum {
     S_PORTS_BAD,          /* %s = field name */
     S_LOG_PORTS_SET,      /* %s tcp, %s udp */
     S_LOG_PORTS_ERR,
+    S_LOG_YTWS_SET,       /* %s */
+    S_LOG_YTWS_ERR,
 
     ZG_STR_COUNT   /* must stay last */
 };

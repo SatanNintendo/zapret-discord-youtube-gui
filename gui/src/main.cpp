@@ -43,6 +43,7 @@ static HWND g_hBtnDiag = NULL, g_hBtnHosts = NULL, g_hBtnIpset = NULL,
             g_hBtnTests = NULL, g_hBtnCheckUpd = NULL, g_hBtnLogClear = NULL;
 static HWND g_hComboStrat = NULL, g_hComboGame = NULL, g_hComboIpset = NULL;
 static HWND g_hComboLang = NULL, g_hComboTheme = NULL;
+static HWND g_hComboYtws = NULL;
 static HWND g_hTglSvc = NULL, g_hTglUpd = NULL;
 static HWND g_hLog = NULL;
 
@@ -512,43 +513,49 @@ static void paint_settings_panel_text(HDC hdc)
      * rows carry two labels each. A label ends ~10px before its
      * control, ellipsized if the text does not fit.
      */
-    struct { int id; int row; int x0, x1; } L[7];
+    struct { int id; int row; int xa, xb; } L[8];
     int n = 0;
 
     /* row 0 — strategy (full width) */
     L[n].id = S_LBL_STRAT; L[n].row = 0;
-    L[n].x0 = x + SC(16);
-    L[n].x1 = x + w - SC(16) - SC(DU_COMBO_W) - SC(10);
+    L[n].xa = x + SC(16);
+    L[n].xb = x + w - SC(16) - SC(DU_COMBO_W) - SC(10);
     n++;
 
     /* row 1 — game filter (left) + ipset (right) */
     L[n].id = S_LBL_GAME; L[n].row = 1;
-    L[n].x0 = x + SC(16);
-    L[n].x1 = mid - SC(16) - SC(DU_GAME_TOTAL) - SC(10);
+    L[n].xa = x + SC(16);
+    L[n].xb = mid - SC(16) - SC(DU_GAME_TOTAL) - SC(10);
     n++;
     L[n].id = S_LBL_IPSET; L[n].row = 1;
-    L[n].x0 = mid + SC(16);
-    L[n].x1 = x + w - SC(16) - SC(DU_COMBO_W2B) - SC(10);
+    L[n].xa = mid + SC(16);
+    L[n].xb = x + w - SC(16) - SC(DU_COMBO_W2B) - SC(10);
     n++;
 
     /* row 2 — service autostart (left) + update checks (right) */
     L[n].id = S_LBL_SVC; L[n].row = 2;
-    L[n].x0 = x + SC(16);
-    L[n].x1 = mid - SC(16) - SC(46) - SC(10);
+    L[n].xa = x + SC(16);
+    L[n].xb = mid - SC(16) - SC(46) - SC(10);
     n++;
     L[n].id = S_LBL_UPD; L[n].row = 2;
-    L[n].x0 = mid + SC(16);
-    L[n].x1 = x + w - SC(16) - SC(46) - SC(10);
+    L[n].xa = mid + SC(16);
+    L[n].xb = x + w - SC(16) - SC(46) - SC(10);
     n++;
 
     /* row 3 — language (left) + theme (right) */
     L[n].id = S_LBL_LANG; L[n].row = 3;
-    L[n].x0 = x + SC(16);
-    L[n].x1 = mid - SC(16) - SC(DU_COMBO_W3) - SC(10);
+    L[n].xa = x + SC(16);
+    L[n].xb = mid - SC(16) - SC(DU_COMBO_W3) - SC(10);
     n++;
     L[n].id = S_LBL_THEME; L[n].row = 3;
-    L[n].x0 = mid + SC(16);
-    L[n].x1 = x + w - SC(16) - SC(DU_COMBO_W3B) - SC(10);
+    L[n].xa = mid + SC(16);
+    L[n].xb = x + w - SC(16) - SC(DU_COMBO_W3B) - SC(10);
+    n++;
+
+    /* row 4 — youtube ws (right aligned) */
+    L[n].id = S_LBL_YTWS; L[n].row = 4;
+    L[n].xa = x + SC(16);
+    L[n].xb = x + w - SC(16) - SC(DU_COMBO_W4) - SC(10);
     n++;
 
     SetBkMode(hdc, TRANSPARENT);
@@ -556,7 +563,7 @@ static void paint_settings_panel_text(HDC hdc)
     SetTextColor(hdc, COL_TEXT);
     for (int i = 0; i < n; i++) {
         int ry = y + SC(6) + L[i].row * SC(DU_ROW_H);
-        RECT tr = { L[i].x0, ry, L[i].x1, ry + SC(DU_ROW_H) };
+        RECT tr = { L[i].xa, ry, L[i].xb, ry + SC(DU_ROW_H) };
         DrawTextW(hdc, zg_str(L[i].id), -1, &tr,
                   DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
     }
@@ -727,6 +734,12 @@ static void apply_layout(void)
     SetWindowPos(g_hComboTheme, NULL,
                  px + pw - SC(16) - SC(DU_COMBO_W3B) - pad, ROW_CY(3) - pad,
                  SC(DU_COMBO_W3B) + 2 * pad, SC(DU_CTRL_H) + 2 * pad,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+
+    /* row 4: youtube ws (right aligned) */
+    SetWindowPos(g_hComboYtws, NULL,
+                 px + pw - SC(16) - SC(DU_COMBO_W4) - pad, ROW_CY(4) - pad,
+                 SC(DU_COMBO_W4) + 2 * pad, SC(DU_CTRL_H) + 2 * pad,
                  SWP_NOZORDER | SWP_NOACTIVATE);
 #undef ROW_Y
 #undef ROW_CY
@@ -1306,6 +1319,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                       zg_str(S_TH_MIDNIGHT) };
             g_hComboTheme = zg_combo_create(hwnd, IDC_COMBO_THEME, thn, 3, g_theme);
         }
+        {
+            /* youtube ws modes mirror utils/youtube_ws.enabled */
+            static const wchar_t* const yt[4] = {
+                L"disabled", L"ws-fake", L"ws-disorder", L"ws-disorder2"
+            };
+            g_hComboYtws = zg_combo_create(hwnd, IDC_COMBO_YTWS, yt, 4,
+                                          zg_youtube_ws_get());
+        }
 
         /* toggles */
         g_hTglSvc = zg_toggle_create(hwnd, IDC_TOGGLE_SVC, FALSE);
@@ -1595,6 +1616,19 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         } else if (id == IDC_COMBO_THEME) {
             if (idx >= 0 && idx < ZG_THEME_COUNT && idx != g_theme) {
                 apply_ui_theme(idx);
+            }
+        } else if (id == IDC_COMBO_YTWS) {
+            if (idx >= 0 && idx < ZG_YTWS_COUNT) {
+                static const wchar_t* const yt[ZG_YTWS_COUNT] = {
+                    L"disabled", L"ws-fake", L"ws-disorder", L"ws-disorder2"
+                };
+                if (zg_youtube_ws_set(idx)) {
+                    ui_log(ZLOG_OK, zg_str(S_LOG_YTWS_SET), yt[idx]);
+                    ui_log(ZLOG_WARN, L"%s", zg_str(S_LOG_RESTART_HINT2));
+                } else {
+                    ui_log(ZLOG_ERR, L"%s", zg_str(S_LOG_YTWS_ERR));
+                    zg_combo_set_sel(g_hComboYtws, zg_youtube_ws_get(), FALSE);
+                }
             }
         }
         return 0;
